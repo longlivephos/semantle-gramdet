@@ -1,0 +1,10 @@
+semantle-gramdet/data/
+*.gz
+__pycache__/
+*.aux
+*.log
+*.bbl
+*.blg
+*.out
+*.pdf
+.venv/
