@@ -19,8 +19,10 @@ src/
 experiments/
   prepare_data.py   build data/W.npy + data/words.txt from the word2vec file
   run_all.py        experiments E1-E5 -> results/*.csv, results/meta.json
+  make_figures.py   figures/*.pdf and *.png from the CSV files
 data/               (generated, not committed) filtered vectors
 results/            CSV output of run_all.py
+figures/            figures used in the paper
 ```
 
 ## How to reproduce
@@ -34,6 +36,8 @@ python experiments/prepare_data.py --w2v <path printed in step 1>
 # 3. run all experiments (300 targets, seed 2026; about 32 min on an Intel Core i7-13650HX laptop CPU)
 python experiments/run_all.py --targets 300
 #    quick smoke test with 30 targets:  python experiments/run_all.py --quick
+# 4. figures
+python experiments/make_figures.py
 ```
 
 All randomness comes from `numpy.random.default_rng` with seed 2026 (plus the
