@@ -408,13 +408,13 @@ This paper modeled Semantle as a linear system $Gt = s$ in which every guess add
 The experiments only partly supported the idea that guesses should maximize the Gram determinant. For fixed probe sets, larger determinants did leave fewer candidates, and the covariance-weighted determinant was the better predictor, but the correlation was weak because random words are already nearly orthogonal. For adaptive play the plain determinant failed, as Proposition~\ref{prop:tie} predicted, since all feasible words have the same projection. The covariance version (S4) saved about 0.15 guesses under coarse rounding and nothing at Semantle's real precision. The largest benefit of the determinant appeared in a different place: when the target is recovered from the linear system alone, a determinant-maximizing design cut the condition number from 1,791 to 102 and the squared reconstruction error by a factor of about 40. Under noise, ranking words by least squares residual worked better than any fixed tolerance.
 
 \section*{Video Link at YouTube}
-\todo{ISI: tautan video YouTube (bonus)}
+\todo{link youtube}
 
 \section*{Source Code \& Dataset Repository}
 \url{https://github.com/longlivephos/semantle-gramdet}. The embedding file is not stored in the repository; it is downloaded from gensim-data \cite{gensimdata}.
 
 \section*{Acknowledgment}
-The author thanks Dr. Ir. Rinaldi Munir, M.T., and the lecturers of IF2123 Aljabar Linier dan Geometri for the course material, and David Turner for creating Semantle. \todo{CEK: nama dan gelar dosen pengampu kelas Anda}
+The author thanks Rila Mandala, Ir. M.Eng., Ph.D., and the lecturers of IF2123 Aljabar Linier dan Geometri for the course material, and David Turner for creating Semantle. 
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
@@ -423,10 +423,12 @@ The author thanks Dr. Ir. Rinaldi Munir, M.T., and the lecturers of IF2123 Aljab
 Dengan ini saya menyatakan bahwa makalah yang saya tulis ini adalah tulisan saya sendiri, bukan saduran, atau terjemahan dari makalah orang lain, dan bukan plagiasi.
 
 \vspace{4pt}
+\noindent\begin{minipage}{\columnwidth}
 \begin{flushright}
-Bandung, \_\_ Desember 2026\\[4pt]
-\vspace{1.2cm}
+Bandung, 21 Desember 2026\\[4pt]
+\includegraphics[height=1.8cm]{images/ttd-neysa-clean.png}\\
 Neysa Alya Mukhbita (13525080)
 \end{flushright}
+\end{minipage}
 
 \end{document}
