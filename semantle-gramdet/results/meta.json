@@ -1,0 +1,47 @@
+{
+  "n_vocab": 100000,
+  "dim": 300,
+  "n_targets": 300,
+  "seed": 2026,
+  "example_targets": [
+    "divulge",
+    "avert",
+    "boundary",
+    "thumb",
+    "falsely",
+    "audience",
+    "witty",
+    "gigabytes",
+    "handle",
+    "compares"
+  ],
+  "S3_max_residual_spread_over_feasible_set": {
+    "0.0001": 5.1651892573612024e-05,
+    "0.001": 0.0006306948406544777,
+    "0.01": 0.007801189919748541
+  },
+  "probe_words": {
+    "D_euclid": [
+      "difficulty",
+      "snapped",
+      "comedy",
+      "demonstrate",
+      "coordinator"
+    ],
+    "D_sigma": [
+      "difficulty",
+      "species",
+      "funny",
+      "contemporary",
+      "plastic"
+    ],
+    "clustered": [
+      "difficulty",
+      "difficulties",
+      "trouble",
+      "problem",
+      "problems"
+    ]
+  },
+  "runtime_s": 1905.855303287506
+}
