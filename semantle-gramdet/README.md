@@ -45,6 +45,24 @@ target index), so the same machine gives the same numbers. Different BLAS
 libraries can change the last digits of cosines, which can flip a rounding
 boundary in rare cases.
 
+## Demo
+
+Needs `data/W.npy` and `data/words.txt` (steps 1 and 2 above). Run from this
+folder; nothing is written to disk.
+
+```bash
+# exact scores, max-variance strategy
+python experiments/demo.py --target coffee --first word --strategy S4_maxvar
+# coarser scores (delta 1e-2), max-variance vs random
+python experiments/demo.py --target coffee --first word --delta 1e-2 --strategy S4_maxvar
+python experiments/demo.py --target coffee --first word --delta 1e-2 --strategy S1_random
+# noisy scores, hard filter vs least squares
+python experiments/demo.py --target coffee --first word --noise 0.002 --strategy S1_random
+python experiments/demo.py --target coffee --first word --noise 0.002 --ls
+# linear solve only, random vs max-det probes
+python experiments/demo.py --target coffee --linear
+```
+
 ## Strategy names
 
 | name | type | rule |
