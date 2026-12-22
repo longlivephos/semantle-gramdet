@@ -9,6 +9,11 @@
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
 \usepackage{fancyhdr}
+\usepackage{listings}
+
+\lstset{basicstyle=\ttfamily\scriptsize, frame=single, framesep=3pt, xleftmargin=3pt, xrightmargin=3pt,
+  columns=fullflexible, keepspaces=true, breaklines=true, showstringspaces=false,
+  aboveskip=6pt, belowskip=6pt, mathescape=true}
 
 \pagestyle{fancy}
 \fancyhf{}
@@ -27,6 +32,7 @@
 \newcommand{\norm}[1]{\lVert #1 \rVert}
 \newcommand{\todo}[1]{\textcolor{red}{[#1]}}
 
+\raggedbottom
 \begin{document}
 
 \title{Gram-Determinant-Based Guess Selection for Target Localization in Word Embedding Space: A Case Study on Semantle}
@@ -41,7 +47,7 @@ E-mail: 13525080@std.stei.itb.ac.id, neysalyae@gmail.com}}
 \thispagestyle{plain}
 
 \begin{abstract}
-Semantle is a word guessing game in which every guess returns one number: the cosine similarity between the guess and a hidden word in a word2vec embedding space. Because the vectors can be normalized, each guess gives one linear equation $g_i \cdot t = s_i$, and a list of guesses gives a linear system $Gt = s$. This paper studies guess selection as an experimental design problem on that system. We show that the minimum-norm solution $\hat t = G^{+}s$ is the orthogonal projection of the target onto the row space of $G$, that the volume of the region of targets consistent with the rounded scores is proportional to $\det(GG\T)^{-1/2}$, and that a greedy maximizer of $\det(GG\T)$ is the same as Gram--Schmidt with the largest residual. We also prove a negative result: once guesses are restricted to words that are still consistent with every score, the Gram determinant takes almost the same value for all of them, so it cannot rank them. A covariance-weighted version, $\det(G\Sigma G\T)$, does not have this problem. Experiments on 300 targets drawn from the 20,000 most frequent words of a 100,000-word vocabulary from the Google News word2vec model show that two-decimal scores isolate the target after two guesses for every strategy (mean 2.85 to 2.97 guesses), so the choice of guesses matters little in the real game. Determinant-based choices help when scores are rounded more coarsely (the covariance-weighted rule saves about 0.15 guesses, $p<0.01$) and when the target is recovered from the linear system alone, where they reduce the condition number from 1,791 to 102. Under noise, a least squares ranking solved every game while a fixed-tolerance filter failed.
+Semantle is a word-guessing game that returns feedback in one number, which is the single cosine similarity score between a guessed word and a target word in a word2vec embedding space. Through vector normalization, each guess forms one linear equation $g_i\T t = s_i$, so a sequence of guesses yields a linear system $Gt = s$. This study examines guess selection as an experimental design problem on that system. Analytical results show that the minimum-norm solution $\hat t = G^{+}s$ is the orthogonal projection of the target onto the row space of $G$, the volume of the candidate target region consistent with the rounded scores is proportional to $\det(GG\T)^{-1/2}$, and a greedy strategy for maximizing $\det(GG\T)$ is equivalent to Gram--Schmidt orthogonalization based on the largest residual. On the other hand, a limitation is also identified: when guess choices are restricted to words that remain consistent with all previous scores, the Gram determinant takes nearly uniform values, rendering it ineffective for ranking candidates. In contrast, the covariance-weighted version, $\det(G\Sigma G\T)$, overcomes this limitation. Experiments on 300 target words selected from the 20,000 most frequent words in a 100,000-word vocabulary from the Google News word2vec model demonstrate that two-decimal rounding is sufficient to isolate the target after two guesses across all strategies (mean 2.85--2.97 guesses), so the choice of guess words makes no meaningful difference in the game. Determinant-based choices help when scores are rounded more coarsely (the covariance-weighted rule saves about 0.15 guesses, $p<0.01$) and when the target is recovered from the linear system alone, where they reduce the condition number from 1,791 to 102. Under noise, a least squares ranking solved every game while a fixed-tolerance filter failed.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -50,37 +56,43 @@ Semantle; word embedding; Gram determinant; least squares; QR decomposition; sin
 
 \section{Introduction}
 
-After Wordle became popular in early 2022, many similar daily word games appeared online. One of them is Semantle, created by David Turner \cite{turner_semantle,semantle_faq}. In Wordle the feedback is about letters. In Semantle it is about meaning: after each guess, the game shows how close the guess is to the secret word, as a similarity score between $-100$ and $100$. Early reviews described it as much harder than Wordle, because a single score gives no direct hint about letters or spelling \cite{martin2022tomsguide}.
+Soon after Wordle gained wide popularity in early 2022, numerous daily online word games followed, including Semantle, developed by David Turner \cite{semantle_faq}. Instead of checking letters like Wordle, Semantle grades guesses by meaning, returning a score between $-100$ and $100$ for how close each word is to the hidden answer.
 
-The score has a simple mathematical origin. Semantle represents each word as a 300-dimensional vector from the word2vec model trained on Google News \cite{semantle_faq,mikolov2013efficient}, and the score is 100 times the cosine of the angle between the guess vector and the secret vector. A person sees a number. A computer that knows the same vectors sees an equation.
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\columnwidth]{images/fig_semantle_game.png}
+\caption{Semantle game \#946 after two guesses. Each guess shows only a similarity score ($100\times$ cosine) and a proximity label (Source: https://semantle.com)}
+\label{fig:game}
+\end{figure}
 
-Several programs already solve Semantle in about three guesses \cite{fkodom_semantle,chen2024semantle,ritvo2026solver}. They all work by elimination: keep a list of candidate words and remove every word that would not have produced the scores seen so far. These programs show that the game is easy for a computer, but they do not say which guesses are good, or why three guesses are usually enough.
+Fig.~\ref{fig:game} shows the game after two guesses: \emph{word} scored 11.54 and \emph{tree} scored 2.09, and both are labeled ``cold''.
 
-This paper looks at the same game through linear algebra. If all vectors have length one, the cosine is a dot product, so the $i$-th guess $g_i$ and its score $s_i$ form one linear equation $g_i \cdot t = s_i$ in the unknown target $t$. After $k$ guesses we have a system $Gt = s$ with $k$ equations and 300 unknowns. Questions about guessing become questions about this system: how much of $t$ the equations determine, how sensitive the solution is to rounding, and which new row adds the most information.
+Underneath, the scoring rule is mathematically straightforward. Semantle maps each word to a 300-dimensional vector from the word2vec model trained on Google News \cite{semantle_faq,mikolov2013efficient}, and reports 100 times the cosine of the angle between the guess vector and the target vector. Where a human player sees only a score, a program equipped with the same embeddings sees a linear equation.
 
-Our main tool is the Gram determinant $\det(GG\T)$, which equals the squared volume of the parallelotope spanned by the guesses. Guesses that point in very different directions span a large volume; guesses that are almost parallel span a thin one. The idea that a good set of measurements should span a large volume is old in statistics, where it is called D-optimal design \cite{boyd2004convex}, and in machine learning it is the basis of determinantal point processes \cite{kulesza2012dpp}. The contributions of this paper are:
+Several automated solvers can already finish Semantle in roughly three guesses \cite{fkodom_semantle,chen2024semantle,ritvo2026solver}. Each works by narrowing down a candidate list, dropping any word that does not match the scores seen so far. These solvers show that the game poses little trouble for a computer, yet they leave open what makes a guess useful or why three turns are usually enough.
+
+In this paper, we formulate the game in terms of linear algebra. Once every word vector is scaled to unit length, cosine similarity reduces to a standard dot product. The $i$-th guess $g_i$ and its returned score $s_i$ thus define a single linear equation, $g_i\T t = s_i$, in the unknown target vector $t$. After $k$ guesses, the solver obtains a linear system $Gt = s$ with $k$ equations and 300 unknowns. Choosing the next word then translates into standard questions about this system: how tightly the equations constrain $t$, how strongly rounding perturbs the estimate, and which additional row supplies the most information.
+
+The main tool in this paper is the Gram determinant $\det(GG\T)$, which equals the squared volume of the parallelotope spanned by the guesses. Guesses pointing in different directions give a large volume. Guesses pointing almost the same way give a thin one. In machine learning, the idea of picking items whose vectors span a large volume is behind determinantal point processes \cite{kulesza2012dpp}. This paper makes three contributions:
 \begin{enumerate}
-\item a model of Semantle as a linear system with bounded error, with proofs that link the minimum-norm solution, the Gram determinant, QR decomposition, and the condition number to the progress of a solver;
-\item a proof that the plain Gram determinant cannot rank guesses that are still consistent with all scores, and a corrected criterion based on the covariance of the remaining candidates (computed with the SVD);
-\item a simulation study on 300 hidden words that compares random, clustered, and determinant-based guess selection, with and without adaptation, under score rounding, noise, and SVD dimension reduction.
+\item a model of Semantle as a linear system with bounded error, along with proofs connecting solver progress to the minimum-norm solution, the Gram determinant, QR decomposition, and the condition number;
+\item a proof showing why the plain Gram determinant cannot rank guesses that still match earlier scores, plus a revised rule using the covariance of the remaining candidates (computed via SVD);
+\item experiments on 300 hidden words comparing random, clustered, and determinant-based guessing, with and without adaptation, under rounding, noise, and SVD dimension reduction.
 \end{enumerate}
 
 \section{Literature Review}
 
 \subsection{Semantle and Existing Solvers}
-Semantle uses the pretrained GoogleNews-vectors-negative300 model \cite{semantle_faq}. The gensim-data repository describes this model as 3 million words and phrases with 300 dimensions, trained on part of a Google News corpus of about 100 billion words \cite{gensimdata}. The game shows the similarity multiplied by 100 with two decimals, and it also shows a rank when the guess is among the 1,000 nearest words to the target \cite{semantle_faq,chen2024semantle}.
+Semantle runs on the pretrained GoogleNews-vectors-negative300 model \cite{semantle_faq}. The game displays the similarity scaled by 100 to two decimal places, plus a rank whenever a guess falls among the 1,000 words closest to the target \cite{semantle_faq,chen2024semantle}.
 
-The solver by the GitHub user fkodom keeps roughly 150,000 lowercase English words as possible answers \cite{fkodom_semantle}. It uses the fact that cosine similarity is symmetric: if the target scored $s$ against a guess, then the guess must score $s$ against the target, so any candidate that gives a different score can be removed. Its README reports that it wins in about three turns on average, based on a few runs by the author.
+A solver on GitHub by fkodom keeps about 150,000 lowercase English words as candidates \cite{fkodom_semantle}. It relies on the symmetry of cosine similarity: if a guess scores $s$ against the target, then the target also scores $s$ against that guess, so any candidate that gives a different score can be ruled out. Based on a few runs by the author, its README says it finishes in roughly three turns on average.
 
-Chen describes the set of possible targets after one guess as a thin conical shell, because a score rounded to two decimals fixes the cosine only up to an interval of width $10^{-4}$ \cite{chen2024semantle}. With a vocabulary of about 97,000 words, he finds a fixed three-guess plan and argues that, when the embedding is known, two or three guesses always suffice but one guess does not.
+Chen views the possible targets after one guess as a thin conical shell, since rounding to two decimal places only narrows the cosine to an interval of width $10^{-4}$ \cite{chen2024semantle}. Over a vocabulary of about 97,000 words, he builds a fixed three-guess plan and argues that once the embedding is known, two or three guesses are always enough, but one is not.
 
-A blog post by Ritvo makes the linear algebra limit explicit \cite{ritvo2026solver}. Each guess only places the target on a surface of constant cosine to the guess, and recovering a 300-dimensional vector directly would need at least 300 independent guesses. The solver described there therefore filters a candidate list with a tolerance of 0.0001 and also finishes in around three guesses.
-
-\subsection{Semantle in Research}
-Semantle-like tasks also appear in recent research. Agarwal \emph{et al.} use Semantle as a black-box search benchmark at ICLR 2025, where a large language model proposes words and a Bayesian optimization method chooses which earlier guesses to show it; in their version the score comes from SimCSE sentence embeddings rather than word2vec \cite{agarwal2025bopro}. In cognitive science, Li \emph{et al.} study groups of humans, AI agents, and mixed groups playing a task inspired by Semantle, and report that mixed human-AI groups reached the highest scores \cite{li2026synergy,cococo_semantle}. Ueshima \emph{et al.} use a similar word2vec guessing game to study how simple bots affect group search \cite{ueshima2024agents}.
+In a blog post, Ritvo points out the linear algebra limit directly \cite{ritvo2026solver}. A single guess only puts the target on a surface of constant cosine to that guess, so solving directly for a 300-dimensional vector would take at least 300 independent guesses. Because of this, the solver in the post filters candidates using a tolerance of 0.0001 instead, and it also solves the game in about three guesses.
 
 \subsection{Determinants as a Measure of Diversity}
-Two lines of work use determinants to measure how ``spread out'' a set of vectors is. In optimal experimental design, the D-optimal design chooses measurements that maximize the determinant of the information matrix \cite{boyd2004convex}. In determinantal point processes, the probability of choosing a subset of items is proportional to the determinant of their similarity submatrix, which equals the squared volume spanned by their feature vectors, so similar items rarely appear together \cite{kulesza2012dpp}.
+Determinants are also used to capture how spread out a group of vectors is. In determinantal point processes, a subset is drawn with probability proportional to the determinant of its similarity submatrix. That determinant equals the squared volume spanned by the feature vectors, so similar items rarely end up together \cite{kulesza2012dpp}.
 
 \begin{table}[t]
 \caption{Summary of Previous Work on Semantle}
@@ -92,31 +104,29 @@ Two lines of work use determinants to measure how ``spread out'' a set of vector
 \toprule
 Work & Setting & Method & Reported result \\
 \midrule
-Turner (2022) \cite{turner_semantle} & The game & word2vec cosine $\times 100$ & -- \\
+Turner (2022) \cite{semantle_faq} & The game & word2vec cosine $\times 100$ & -- \\
 fkodom \cite{fkodom_semantle} & $\approx$150k words & Candidate filtering & $\approx$3 guesses (informal) \\
 Chen (2024) \cite{chen2024semantle} & $\approx$97k words & Shell geometry, fixed plan & 2--3 guesses always enough \\
 Ritvo (2026) \cite{ritvo2026solver} & 3M vectors & Filtering, tol.\ $10^{-4}$ & $\approx$3 guesses \\
-Agarwal et al.\ (2025) \cite{agarwal2025bopro} & SimCSE scores & LLM + Bayesian opt. & Search benchmark \\
-Li et al.\ (2026) \cite{li2026synergy} & Human/AI groups & Behavioral study & Hybrid groups best \\
 This paper & 100k words & Linear system, $\det(GG\T)$, QR, SVD & Sec.~\ref{sec:results} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Research Gap}
-In the sources we reviewed, solvers either filter candidates or use a fixed plan, and their aim is to win in about three guesses. We did not find a study that writes Semantle as a linear system and asks which guess matrix $G$ is best, how the determinant of $G G\T$ relates to the number of remaining candidates, or how rounding and the condition number interact. This paper tries to fill that specific gap. It does not claim to build the first or the fastest solver.
+Across the sources that were checked, solvers either narrow down a candidate list or follow a fixed plan, aiming to finish in roughly three guesses. We found no study that sets up Semantle as a linear system to ask which guess matrix $G$ works best, how $\det(GG\T)$ connects to the number of remaining candidates, or how rounding interacts with the condition number. This paper focuses on that specific gap. It does not claim to provide the first or the fastest solver.
 
 \section{Theoretical Basis}
 
 \subsection{Vectors, Normalization, and Cosine Similarity}
-A vector in $\R^d$ is an ordered list of $d$ real numbers. The dot product of $u$ and $v$ is $u \cdot v = u\T v = \sum_j u_j v_j$, and the length (Euclidean norm) is $\norm{u} = \sqrt{u \cdot u}$ \cite{munir2025euclid,anton2019elementary}. The cosine similarity of two nonzero vectors is
+A vector in $\R^d$ is an ordered list of $d$ real numbers. The dot product of $u$ and $v$ is $u \cdot v = u\T v = \sum_j u_j v_j$, and the length (Euclidean norm) is $\norm{u} = \sqrt{u \cdot u}$ \cite{golub2013matrix}. The cosine similarity of two nonzero vectors is
 \begin{equation}
 \cos(u,v) = \frac{u \cdot v}{\norm{u}\,\norm{v}}. \label{eq:cos}
 \end{equation}
-If we first normalize each vector, $\tilde u = u/\norm{u}$, then $\norm{\tilde u}=1$ and (\ref{eq:cos}) becomes a plain dot product, $\cos(u,v) = \tilde u \cdot \tilde v$. For example, $u = (3,4)$ has length 5, so $\tilde u = (0.6, 0.8)$; with $\tilde v = (1,0)$ the cosine is $0.6$. In the Google News model, the normalized vectors of \emph{cat} and \emph{dog} have dot product 0.761, while \emph{car} and \emph{philosophy} have 0.062 (our computation). Word2vec learns such vectors by training a shallow network to predict words from their neighbors \cite{mikolov2013efficient}; other embedding families such as GloVe \cite{pennington2014glove} produce vectors that can be used in exactly the same way.
+If we first normalize each vector, $\tilde u = u/\norm{u}$, then $\norm{\tilde u}=1$ and (\ref{eq:cos}) becomes a plain dot product, $\cos(u,v) = \tilde u \cdot \tilde v$. For example, $u = (3,4)$ has length 5, so $\tilde u = (0.6, 0.8)$; with $\tilde v = (1,0)$ the cosine is $0.6$. In the Google News model, our computation gives a dot product of 0.761 between the normalized vectors for \emph{cat} and \emph{dog}, and 0.062 between \emph{car} and \emph{philosophy}. Word2vec learns these vectors using a shallow network trained to predict words from surrounding words \cite{mikolov2013efficient}.
 
 \subsection{Linear Systems, Least Squares, and the Pseudoinverse}
-A system of linear equations $Gt = s$ has a coefficient matrix $G \in \R^{k\times d}$, an unknown $t\in\R^d$ and a right-hand side $s\in\R^k$ \cite{munir2025spl}. When $k < d$ and the rows of $G$ are independent, the system has infinitely many solutions. Among them, the one with the smallest norm is
+A system of linear equations $Gt = s$ has a coefficient matrix $G \in \R^{k\times d}$, an unknown $t\in\R^d$ and a right-hand side $s\in\R^k$. When $k < d$ and the rows of $G$ are independent, the system has infinitely many solutions. Among them, the one with the smallest norm is
 \begin{equation}
 \hat t = G^{+} s = G\T (G G\T)^{-1} s, \label{eq:minnorm}
 \end{equation}
@@ -124,21 +134,30 @@ where $G^{+}$ is the Moore--Penrose pseudoinverse \cite{golub2013matrix}. The ma
 \begin{equation}
 P = G^{+}G = G\T (GG\T)^{-1} G \label{eq:proj}
 \end{equation}
-is the orthogonal projector onto the row space of $G$: it is symmetric, $P^2 = P$, and $Pv$ is the point in the row space closest to $v$ \cite{strang2023introduction}.
+is the orthogonal projector onto the row space of $G$: it is symmetric, $P^2 = P$, and $Pv$ is the point in the row space closest to $v$ \cite{golub2013matrix}.
 
 \subsection{Determinant and the Gram Determinant}
-The determinant of a square matrix measures how the matrix scales volume \cite{munir2025determinan}. For $k$ vectors $g_1,\dots,g_k$ in $\R^d$ with $k \le d$, we cannot take $\det(G)$ directly because $G$ is not square. Instead we use the Gram matrix $GG\T$, whose entries are the dot products $g_i\cdot g_j$. Its determinant is the squared $k$-dimensional volume of the parallelotope spanned by the vectors \cite{kulesza2012dpp}:
+The determinant of a square matrix measures how the matrix scales volume. For $k$ vectors $g_1,\dots,g_k$ in $\R^d$ with $k \le d$, we cannot take $\det(G)$ directly because $G$ is not square. Instead we use the Gram matrix $GG\T$, whose entries are the dot products $g_i\cdot g_j$. Its determinant is the squared $k$-dimensional volume of the parallelotope spanned by the vectors \cite{kulesza2012dpp}:
 \begin{equation}
 \det(GG\T) = \operatorname{vol}_k(g_1,\dots,g_k)^2 . \label{eq:gram}
 \end{equation}
 For two unit vectors with cosine $c$, $GG\T = \begin{psmallmatrix}1 & c\\ c & 1\end{psmallmatrix}$ and $\det = 1-c^2 = \sin^2\theta$. Two orthogonal guesses give $\det = 1$; two guesses with cosine $0.8$ give only $0.36$.
+
+Fig.~\ref{fig:volume} shows this for two dimensions, where the volume is an area.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_concept_volume.pdf}
+\caption{The Gram determinant as squared area. Orthogonal guesses span area 1; guesses with cosine 0.8 span area 0.6, so $\det(GG\T) = 0.36$ (Source: Author's Personal Documentation, made by Python/matplotlib)}
+\label{fig:volume}
+\end{figure}
 
 \subsection{Gram--Schmidt and QR Decomposition}
 Gram--Schmidt turns independent vectors $g_1,\dots,g_k$ into orthonormal vectors $q_1,\dots,q_k$. Each step removes from $g_j$ its components along the earlier $q_i$ and normalizes what is left:
 \begin{equation}
 r_j = g_j - \sum_{i<j} (q_i\cdot g_j)\, q_i, \qquad q_j = r_j / \norm{r_j}. \label{eq:gs}
 \end{equation}
-Writing these steps as matrices gives the QR decomposition $G\T = QR$, where $Q$ has orthonormal columns and $R$ is upper triangular with diagonal entries $R_{jj} = \norm{r_j}$ \cite{munir2025qr,golub2013matrix}.
+Writing these steps as matrices gives the QR decomposition $G\T = QR$, where $Q$ has orthonormal columns and $R$ is upper triangular with diagonal entries $R_{jj} = \norm{r_j}$ \cite{golub2013matrix}.
 
 \subsection{Singular Value Decomposition and Condition Number}
 Every matrix can be written as $G = U S V\T$, where $U$ and $V$ have orthonormal columns and $S$ is diagonal with the singular values $\sigma_1 \ge \dots \ge \sigma_k \ge 0$ \cite{munir2025svd}. Two facts matter here. First, $\det(GG\T) = \prod_i \sigma_i^2$. Second, the condition number $\kappa(G) = \sigma_1/\sigma_k$ bounds how much a small error in $s$ can be amplified in the solution \cite{golub2013matrix}. The SVD of a centered data matrix also gives principal component analysis (PCA): keeping the first $r$ right singular vectors gives the best rank-$r$ approximation of the data.
@@ -167,13 +186,22 @@ Let the rows of $G$ be independent and let the scores be exact ($s = Gt$). Then 
 From (\ref{eq:minnorm}) and (\ref{eq:proj}), $\hat t = G^{+}Gt = Pt$, which is the orthogonal projection of $t$. Because $P$ is symmetric and $P^2 = P$, we get $\hat t\cdot(t-\hat t) = t\T P(I-P)t = t\T(P - P^2)t = 0$. So $t = \hat t + (t-\hat t)$ is a sum of two orthogonal vectors, and by the Pythagorean theorem $\norm{t}^2 = \norm{\hat t}^2 + \norm{t-\hat t}^2$. Since $\norm{t}=1$, (\ref{eq:unexpl}) follows.
 \end{proof}
 
-We call $1-\norm{\hat t}^2$ the \emph{unexplained energy} of the target. Proposition~\ref{prop:proj} says that $k$ scores pin down only the part of $t$ that lies in a $k$-dimensional subspace. The other $d-k$ dimensions stay free, which is why solving the system alone needs $d$ guesses, as Ritvo observed \cite{ritvo2026solver}. A solver wins much earlier only because $t$ must also be one of $N$ known words.
+We call $1-\norm{\hat t}^2$ the \emph{unexplained energy} of the target. Proposition~\ref{prop:proj} shows that $k$ scores only fix the part of $t$ inside a $k$-dimensional subspace. The other $d-k$ dimensions stay undetermined, which is why solving the system on its own takes $d$ guesses, as Ritvo noted \cite{ritvo2026solver}. A solver finishes much sooner only because $t$ also has to be one of $N$ known words.
 
 \subsection{Feasible Candidates}
 \begin{definition}
 A word $w\in V$ is \emph{feasible} after $k$ guesses if $\norm{Gw - s}_\infty \le \varepsilon$. The feasible set is $C_k = \{w\in V : \norm{Gw-s}_\infty\le\varepsilon\}$.
 \end{definition}
-By (\ref{eq:eps}) the target is always feasible, so $|C_k| \ge 1$, and the game is decided once $|C_k| = 1$. We use the $\infty$-norm because each score is rounded on its own; a Euclidean ball of radius $\sqrt{k}\,\varepsilon$ would contain the same box.
+By (\ref{eq:eps}) the target is always feasible, so $|C_k| \ge 1$, and the game is decided once $|C_k| = 1$. We use the $\infty$-norm because each score is rounded separately. A Euclidean ball of radius $\sqrt{k}\,\varepsilon$ would contain the same box.
+
+Geometrically, each guess keeps only the words inside a thin band, and the target lies where all bands meet (Fig.~\ref{fig:bands}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_concept_bands.pdf}
+\caption{Each guess $g_i$ keeps the words in the band $|g_i\cdot x - s_i|\le\varepsilon$ (width exaggerated). Only the target lies in both bands (Source: Author's Personal Documentation, made by Python/matplotlib)}
+\label{fig:bands}
+\end{figure}
 
 \subsection{Gram Determinant and the Size of the Feasible Region}\label{sec:vol}
 Let $u = Pw$ be the part of a word inside the row space. The constraint $\norm{Gw-s}_\infty \le \varepsilon$ only involves $u$, because $G(I-P) = 0$.
@@ -193,7 +221,7 @@ If the projected word vectors were spread with roughly constant density $\rho$ a
 \end{equation}
 where $q \ge 0$ is the squared Mahalanobis distance of $s$ from $G\mu$. Equation (\ref{eq:expC}) uses a Gaussian approximation, so it is a model, not a theorem about word2vec. Its message is that guesses should make $\det(G\Sigma G\T)$ large, and that the plain Gram determinant is the special case $\Sigma \propto I$.
 
-\textbf{Why about three guesses.} In our vocabulary the cosine between a random frequent word and other words has standard deviation about 0.072, and its density near the center is about 6.2 per unit (our measurement). A window of width $\delta = 10^{-4}$ therefore keeps a fraction of about $6.2\times10^{-4}$ of the words. With $N = 10^5$, one guess leaves about 60 feasible words. If a second guess acts roughly independently, it leaves $10^5 (6.2\times10^{-4})^2 \approx 0.04$ words besides the target, so the target is almost always alone. Two scored guesses locate the target and a third guess names it. The determinant measures how far the second guess is from ``acting independently'': if it is nearly parallel to the first, $\det(GG\T)$ is small and the two windows overlap.
+\textbf{Why about three guesses.} In our vocabulary, the cosine between a random frequent word and other words has a standard deviation of around 0.072 and a density near the center of roughly 6.2 per unit (based on our measurement). So a window of width $2\varepsilon = 10^{-4}$ keeps about $6.2\times10^{-4}$ of the words. With $N = 10^5$, one guess trims the list down to roughly 60 feasible words. If a second guess works roughly independently, about $10^5 (6.2\times10^{-4})^2 \approx 0.04$ words remain besides the target, so the target is almost always left alone. Two scored guesses pin down the target, and a third one names it. The determinant shows how close the second guess comes to working independently: if it points almost the same way as the first, $\det(GG\T)$ is small and the two windows overlap.
 
 \subsection{Greedy Determinant Maximization is Gram--Schmidt}
 \begin{proposition}\label{prop:greedy}
@@ -207,6 +235,15 @@ Let $A = G_kG_k\T$ and $b = G_k g$. Then $G_{k+1}G_{k+1}\T = \begin{psmallmatrix
 \end{proof}
 
 So the guess that multiplies the determinant the most is the one with the longest Gram--Schmidt residual (\ref{eq:gs}). Applying (\ref{eq:greedy}) from $k=1$ also gives $\det(GG\T) = \prod_j \norm{r_j}^2 = \prod_j R_{jj}^2$, the squared diagonal of $R$ in the QR decomposition. Small example: $g_1 = (1,0,0)$ and $g_2 = (0.8, 0.6, 0)$ give $r_2 = (0,0.6,0)$ and $\det = 0.36$, matching $1 - 0.8^2$; choosing $g_2 = (0,1,0)$ instead gives $\det = 1$. For the weighted criterion $\det(G\Sigma G\T)$ the same proof works with the inner product $\langle a,b\rangle_\Sigma = a\T\Sigma b$.
+
+Fig.~\ref{fig:residual} illustrates the greedy choice.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_concept_residual.pdf}
+\caption{Greedy determinant step. The candidate whose Gram--Schmidt residual $r$ is longest multiplies $\det(GG\T)$ the most (Source: Author's Personal Documentation, made by Python/matplotlib)}
+\label{fig:residual}
+\end{figure}
 
 \subsection{A Negative Result for Adaptive Guessing}
 A natural adaptive strategy is to guess only feasible words, since only they can win, and to pick the feasible word that increases $\det(GG\T)$ the most. The next proposition shows that this rule cannot separate the candidates.
@@ -225,38 +262,63 @@ For a square system ($k = d$), $\hat t = G^{-1}s$ and $\norm{\hat t - t} = \norm
 \section{Method Design}
 
 \subsection{Non-Adaptive Designs}
-A non-adaptive design fixes $k$ probe words before seeing any score. We compare four designs, all drawn from the 5,000 most frequent words and all starting from the same first probe:
+A non-adaptive design picks all $k$ probe words ahead of time, before any score is seen. We test four designs, each taken from the 5,000 most common words and starting with the same first probe:
 \begin{itemize}
-\item \textbf{Random}: the other probes are chosen uniformly at random (a new draw for each target).
-\item \textbf{Clustered}: the nearest neighbors of the first probe. This is a deliberately poor design with a small determinant.
-\item \textbf{D-Euclid}: greedy maximization of $\det(GG\T)$ using Proposition~\ref{prop:greedy}.
-\item \textbf{D-$\Sigma$}: greedy maximization of $\det(G\Sigma G\T)$, where $\Sigma$ is the covariance of the whole vocabulary.
+\item \textbf{Random}: the remaining probes are picked uniformly at random, using a fresh draw for each target.
+\item \textbf{Clustered}: the remaining probes are the nearest neighbors of the first probe, giving an intentionally weak design with a small determinant.
+\item \textbf{D-Euclid}: probes are selected greedily to maximize $\det(GG\T)$ via Proposition~\ref{prop:greedy}.
+\item \textbf{D-$\Sigma$}: probes are selected greedily to maximize $\det(G\Sigma G\T)$, where $\Sigma$ is the covariance matrix of the full vocabulary.
 \end{itemize}
 
 \subsection{Adaptive Strategies}
-Adaptive strategies look at every score before choosing the next guess, and after the first guess they always guess a feasible word. All of them use the same random first guess for a given target, drawn from the 20,000 most frequent words, so the comparison is paired.
+Adaptive strategies check every score before picking the next guess, and after the first turn they only choose from the feasible set. For a given target, every strategy starts with the same random first guess drawn from the 20,000 most common words, making the comparison paired:
 \begin{itemize}
-\item \textbf{S1 Random}: a random feasible word. This is close to the existing solvers \cite{fkodom_semantle}.
-\item \textbf{S3 Max-det}: the feasible word with the largest Gram--Schmidt residual, i.e. the largest increase of $\det(GG\T)$. Proposition~\ref{prop:tie} predicts it behaves like S1.
-\item \textbf{S4 Max-variance}: the feasible word that maximizes $g\T\Sigma_C g$.
-\item \textbf{S5 Look-ahead}: the feasible word that minimizes the expected size of the next feasible set, $\sum_b n_b^2/|C|$, where $n_b$ counts feasible words that would show the same rounded score $b$. To keep it fast, at most 400 candidate guesses are evaluated per turn. It serves as a reference point, not as a linear algebra method.
+\item \textbf{S1 Random}: picks a feasible word at random, similar to existing solvers \cite{fkodom_semantle}.
+\item \textbf{S3 Max-det}: picks the feasible word with the largest Gram--Schmidt residual, giving the largest gain in $\det(GG\T)$. Proposition~\ref{prop:tie} predicts it will behave like S1.
+\item \textbf{S4 Max-variance}: picks the feasible word that maximizes $g\T\Sigma_C g$.
+\item \textbf{S5 Look-ahead}: picks the feasible word that minimizes the expected size of the next feasible set, $\sum_b n_b^2/|C|$, where $n_b$ is the count of feasible words returning the same rounded score $b$. To keep it fast, it checks at most 400 candidate guesses on each turn. It acts as a benchmark rather than a linear algebra method.
 \end{itemize}
-The name S2 is reserved for the non-adaptive designs above.
+The label S2 is kept for the non-adaptive designs listed above.
+
+All adaptive strategies share the loop in Fig.~\ref{fig:flow}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.8\columnwidth]{images/fig_solver_flow_bw.png}
+\caption{Solver loop shared by all adaptive strategies; only the rule for picking the next guess differs (Source: Author's Personal Documentation, made by draw.io)}
+\label{fig:flow}
+\end{figure}
 
 \subsection{Greedy Determinant Algorithm}
-Given a pool $X$ of unit vectors and a first choice $x_{j_1}$:
-\begin{enumerate}
-\item Set $q_1 = x_{j_1}$ and the squared residual $\rho_j = 1 - (x_j\cdot q_1)^2$ for every $j$.
-\item Pick $j^\ast = \arg\max_j \rho_j$ over unused $j$.
-\item Compute $r$ from (\ref{eq:gs}), set $q \leftarrow r/\norm{r}$, and update $\rho_j \leftarrow \rho_j - (x_j\cdot q)^2$.
-\item Repeat steps 2--3 until $k$ vectors are chosen.
-\end{enumerate}
+Given a pool $X$ of unit vectors and a first choice $j_1$, the greedy design of Proposition~\ref{prop:greedy} is built with the following pseudocode. The array $\rho$ holds the squared Gram--Schmidt residual of every word in the pool.
+
+\noindent\begin{minipage}{\columnwidth}
+\begin{lstlisting}
+FUNCTION greedy_maxdet(X, k, j1)
+  chosen $\leftarrow$ [j1]
+  q $\leftarrow$ X[j1]
+  FOR EACH word j IN X DO
+    $\rho$[j] $\leftarrow$ 1 - (X[j] $\cdot$ q)$^2$
+  END FOR
+  REPEAT k - 1 TIMES
+    j* $\leftarrow$ argmax $\rho$[j] over j NOT IN chosen
+    r $\leftarrow$ X[j*] - $\sum_i$ (X[j*] $\cdot$ q$_i$) q$_i$
+    q $\leftarrow$ r / $\Vert$r$\Vert$
+    FOR EACH word j IN X DO
+      $\rho$[j] $\leftarrow$ $\rho$[j] - (X[j] $\cdot$ q)$^2$
+    END FOR
+    append j* to chosen
+  END REPEAT
+  RETURN chosen
+END FUNCTION
+\end{lstlisting}
+\end{minipage}
 Each step costs $O(|X|\,d)$, so choosing 300 probes from 5,000 words takes well under a second. For D-$\Sigma$ the pool is first multiplied by a matrix $L$ with $LL\T = \Sigma$, obtained from the eigendecomposition $\Sigma = V\Lambda V\T$ as $L = V\Lambda^{1/2}$, so that ordinary dot products of the new vectors equal $\langle\cdot,\cdot\rangle_\Sigma$.
 
 \section{Experiment}
 
 \subsection{Data}
-We used the word2vec-google-news-300 file from gensim-data \cite{gensimdata,rehurek2010gensim}, the same model family that Semantle uses. The file lists words roughly by frequency. We scanned the first one million entries and kept the first 100,000 tokens that contain only lowercase letters and have at least two letters, then normalized every vector. Hidden targets were 300 words drawn without replacement from the 20,000 most frequent of these words with seed 2026; the first ten are \emph{divulge, avert, boundary, thumb, falsely, audience, witty, gigabytes, handle,} and \emph{compares}.
+We used the word2vec-google-news-300 file from the gensim-data repository, the same model that Semantle uses. The file lists words roughly by frequency. We scanned the first one million entries and kept the first 100,000 tokens that contain only lowercase letters and have at least two letters, then normalized every vector. Hidden targets were 300 words drawn without replacement from the 20,000 most frequent of these words with seed 2026; the first ten are \emph{divulge, avert, boundary, thumb, falsely, audience, witty, gigabytes, handle,} and \emph{compares}.
 
 \subsection{Settings}
 \begin{itemize}
@@ -266,7 +328,27 @@ We used the word2vec-google-news-300 file from gensim-data \cite{gensimdata,rehu
 \item \textbf{E4, SVD dimension}: the vocabulary is centered, projected on its top $r$ right singular vectors ($r \in\{5,10,20,50,100,300\}$), and normalized again; the whole game is then played in $\R^r$ with S1 and S4.
 \item \textbf{E5, linear system only}: no filtering at all. For the Random, D-Euclid, and D-$\Sigma$ designs, after $k$ probes ($1 \le k \le 300$) we compute $\hat t = G^{+}s$ and report the unexplained energy, $\kappa(G)$, and the rank of the true target among all words ordered by cosine with $\hat t$ (100 targets).
 \end{itemize}
-A game stops when the target is guessed or after 50 guesses (100 for $\delta = 10^{-2}$, 60 in E3). We report the share of games solved, the mean, median, and standard deviation of the number of guesses, the share of games won within 3, 5, and 10 guesses, and the median feasible set size $|C_k|$. For the Random and Clustered designs we also compute the Spearman correlation between $\log\det(G_2G_2\T)$ (and its $\Sigma$-weighted version) and $\log(|C_2|+1)$, to check how well the determinant predicts the number of remaining words. Paired differences against S1 are tested with the Wilcoxon signed-rank test \cite{wilcoxon1945} from SciPy \cite{virtanen2020scipy}. All code runs on a laptop CPU (Intel Core i7-13650HX, 14 cores, 20 threads) without a GPU, and the full run of E1--E5 takes about 32 minutes.
+A game stops when the target is guessed or after 50 guesses (100 for $\delta = 10^{-2}$, 60 in E3). We report the share of games solved, the mean, median, and standard deviation of the number of guesses, the share of games won within 3, 5, and 10 guesses, and the median feasible set size $|C_k|$. For the Random and Clustered designs we also compute the Spearman correlation between $\log\det(G_2G_2\T)$ (and its $\Sigma$-weighted version) and $\log(|C_2|+1)$, to check how well the determinant predicts the number of remaining words. Paired differences against S1 are tested with the Wilcoxon signed-rank test from SciPy. All code runs on a laptop CPU (Intel Core i7-13650HX, 14 cores, 20 threads) without a GPU, and the full run of E1--E5 takes about 32 minutes.
+
+\subsection{Implementation}
+The solver keeps the guesses, the scores, and the feasible set, and it shrinks the set after every score. The core of the update and of rule S4 is shown below, simplified from the repository code (file \texttt{src/game.py}).
+
+\noindent\begin{minipage}{\columnwidth}
+\begin{lstlisting}[mathescape=false]
+def update(self, g, s):
+    self.G.append(g); self.s.append(s)
+    sims = self.W[self.C] @ self.W[g]
+    keep = np.abs(sims - s) <= self.eps
+    self.C = self.C[keep & (self.C != g)]
+
+def pick_maxvar(solver, rng, **_):
+    X = solver.W[solver.C]
+    Xc = X - X.mean(axis=0)
+    M = Xc.T @ Xc / len(solver.C)
+    v = np.einsum("ij,ij->i", X @ M, X)
+    return int(solver.C[np.argmax(v)])
+\end{lstlisting}
+\end{minipage}
 
 \section{Result and Discussion}\label{sec:results}
 All numbers below come from one run of the code in the repository (seed 2026, 300 targets, about 32 minutes on an Intel Core i7-13650HX laptop CPU).
@@ -411,10 +493,10 @@ The experiments only partly supported the idea that guesses should maximize the 
 \todo{link youtube}
 
 \section*{Source Code \& Dataset Repository}
-\url{https://github.com/longlivephos/semantle-gramdet}. The embedding file is not stored in the repository; it is downloaded from gensim-data \cite{gensimdata}.
+\url{https://github.com/longlivephos/semantle-gramdet}.
 
 \section*{Acknowledgment}
-The author thanks Rila Mandala, Ir. M.Eng., Ph.D., and the lecturers of IF2123 Aljabar Linier dan Geometri for the course material, and David Turner for creating Semantle. 
+The author thanks Rila Mandala, Ir. M.Eng., Ph.D., and the lecturers of IF2123 Aljabar Linier dan Geometri for the course material, and David Turner for creating Semantle.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
