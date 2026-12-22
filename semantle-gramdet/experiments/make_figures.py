@@ -40,9 +40,12 @@ fig.savefig(os.path.join(FIG, "fig_nonadaptive.png"), dpi=200)
 
 lo = pd.read_csv(os.path.join(RES, "E5_linear_only.csv"))
 fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.2))
+
+LS = {"random": "-", "clustered": ":", "D_euclid": "--", "D_sigma": "-."}
 for d, sub in lo.groupby("design"):
-    axes[0].plot(sub.k, sub["cond"], color=COL[d], marker=MRK[d], markersize=3, label=LAB[d])
-    axes[1].plot(sub.k, sub["median_rank"], color=COL[d], marker=MRK[d], markersize=3, label=LAB[d])
+    for ax, col in ((axes[0], "cond"), (axes[1], "median_rank")):
+        ax.plot(sub.k, sub[col], color="black", ls=LS[d], lw=1.1, marker=MRK[d], markersize=3.2,
+                markerfacecolor="white", markeredgewidth=0.8, label=LAB[d])
 axes[0].set_yscale("log"); axes[0].set_ylabel(r"$\kappa(G)$ (log)")
 axes[1].set_yscale("log"); axes[1].set_ylabel(r"median rank of $t$ under $\hat t$ (log)")
 for ax in axes:
