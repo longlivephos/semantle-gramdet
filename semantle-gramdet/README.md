@@ -72,7 +72,3 @@ python experiments/demo.py --target coffee --linear
 | S3_maxdet | adaptive | feasible word with largest Gram-Schmidt residual |
 | S4_maxvar | adaptive | feasible word maximising g^T Sigma_C g |
 | S5_minbucket | adaptive | feasible word minimising expected next feasible-set size |
-
-## License
-
-MIT
