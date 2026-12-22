@@ -1,4 +1,4 @@
-\documentclass[conference]{IEEEtran}
+\documentclass[conference,a4paper]{IEEEtran}
 \IEEEoverridecommandlockouts
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts,amsthm,mathtools}
@@ -18,9 +18,9 @@
 \pagestyle{fancy}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0pt}
-\fancyfoot[C]{\footnotesize Makalah IF2123 Aljabar Linier dan Geometri -- Semester I Tahun 2026/2027}
+\fancyfoot[C]{\footnotesize Makalah IF2123 Aljabar Linier dan Geometri -- Teknik Informatika ITB -- Semester I Tahun 2026/2027}
 \fancypagestyle{plain}{\fancyhf{}\renewcommand{\headrulewidth}{0pt}
-  \fancyfoot[C]{\footnotesize Makalah IF2123 Aljabar Linier dan Geometri -- Semester I Tahun 2026/2027}}
+  \fancyfoot[C]{\footnotesize Makalah IF2123 Aljabar Linier dan Geometri -- Teknik Informatika ITB -- Semester I Tahun 2026/2027}}
 
 \newtheorem{proposition}{Proposition}
 \theoremstyle{definition}
@@ -33,6 +33,7 @@
 \newcommand{\todo}[1]{\textcolor{red}{[#1]}}
 
 \raggedbottom
+\renewcommand\IEEEkeywordsname{Keywords}
 \begin{document}
 
 \title{Gram-Determinant-Based Guess Selection for Target Localization in Word Embedding Space: A Case Study on Semantle}
@@ -490,7 +491,7 @@ This paper modeled Semantle as a linear system $Gt = s$ in which every guess add
 The experiments only partly supported the idea that guesses should maximize the Gram determinant. For fixed probe sets, larger determinants did leave fewer candidates, and the covariance-weighted determinant was the better predictor, but the correlation was weak because random words are already nearly orthogonal. For adaptive play the plain determinant failed, as Proposition~\ref{prop:tie} predicted, since all feasible words have the same projection. The covariance version (S4) saved about 0.15 guesses under coarse rounding and nothing at Semantle's real precision. The largest benefit of the determinant appeared in a different place: when the target is recovered from the linear system alone, a determinant-maximizing design cut the condition number from 1,791 to 102 and the squared reconstruction error by a factor of about 40. Under noise, ranking words by least squares residual worked better than any fixed tolerance.
 
 \section*{Video Link at YouTube}
-\todo{link youtube}
+\textcolor{blue}{\url{https://youtu.be/Oi4WNQsRkFU}}
 
 \section*{Source Code \& Dataset Repository}
 \url{https://github.com/longlivephos/semantle-gramdet}.
